@@ -129,7 +129,13 @@ framework; this list tells you what it does so you do not fight it.
   supplier (the defaults are flagged ASSUMED). SCBF expected compression uses the brace end-to-end length
   F2.3 requires: give `cfg['brace_length']` (in, number or {section: in}) or `cfg['brace_length_factor']`
   (x work-point length); crossing X-brace diagonals default to half the work-point length; otherwise the
-  work-point length is used and flagged as underestimating C. What the pipeline cannot form — STMF special
+  work-point length is used and flagged as underestimating C. The same rule's per-brace buckling lengths are
+  exported as `calc_package['brace_effective_length']` (schema `steltic.brace_Lc/1`: `by_element` keyed by
+  element tag with `Lc_in`, `L_wp_in`, `K`, `basis`, `x_crossing`, `default_used`; `by_group` per section with
+  the longest `Lc_in`; `source`) for Steltic Nonlinear. It is pipeline-written: keep it in your final package
+  unedited, and design each brace group with that length (declare a different one only through
+  `cfg['brace_length']` / `cfg['brace_length_factor']` and rerun) -- consistency flags a brace record whose Lc
+  differs from the export. What the pipeline cannot form — STMF special
   segments (E4.3), multi-tiered braced frames (F2.3(c)), SPSW tension-field flexure of the boundary elements,
   braces whose system is not identified, the E_cl AXIAL of braced-bay beams / struts slaved to the rigid
   diaphragm — is listed as **NOT EVALUATED** in `design_report.md` and

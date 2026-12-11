@@ -609,7 +609,9 @@ _SEEDED_PREFIXES = ("SEEDED because", "Framework provides DEMANDS only", "FRAMEW
                     "AISC 360 Ch.J (J2 welds", "AISC 360 Ch.J gusset/weld", "AISC 360 J1.4 splice",
                     "collector / drag strut (SEEDED", "beam-to-column (shear; + moment if MF)",
                     "brace-to-gusset", "column splice / base plate")
-_SEEDED_KEYS = ("framework_screen", "pipeline_seed")
+# brace_effective_length: the pipeline-written brace buckling lengths (steltic.brace_Lc/1) -- its basis text is
+# pipeline text, so it may neither trigger nor clear the keyword guards; _brace_lc_export_issues checks it.
+_SEEDED_KEYS = ("framework_screen", "pipeline_seed", "brace_effective_length")
 
 
 def _is_seeded_text(s):
@@ -1267,6 +1269,87 @@ def _brace_r_issues(pkg):
     return out
 
 
+_LC_TEXT = re.compile(r"\bL_?c\s*=\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*in\b", re.I)
+_LC_NOT_BRACE = re.compile(r"gusset|whitmore|plate|weld|bolt|stiffener|splice|connection", re.I)
+
+
+def _brace_lc_values(m):
+    """[(where, Lc in.)] a brace member record states: inputs / capacity Lc_in, a check's Lc_in, and 'Lc = N in'
+    in the limit state of a compression / flexural-buckling check of the brace itself (gusset, Whitmore, plate,
+    weld, bolt, stiffener, splice and connection rows skipped)."""
+    out = []
+    for blk in ("inputs", "capacity"):
+        v = _num((m.get(blk) or {}).get("Lc_in")) if isinstance(m.get(blk), dict) else None
+        if v is not None:
+            out.append(("%s.Lc_in" % blk, v))
+    for i, c in enumerate(m.get("checks") or []):
+        if not isinstance(c, dict):
+            continue
+        ls = str(c.get("limit_state") or "")
+        if _LC_NOT_BRACE.search(ls):
+            continue
+        v = _num(c.get("Lc_in"))
+        if v is not None:
+            out.append(("checks[%d].Lc_in" % i, v))
+        if re.search(r"compression|flexural buckling|\bE3\b", ls, re.I):
+            for x in _LC_TEXT.findall(ls):
+                v = _num(x)
+                if v is not None:
+                    out.append(("checks[%d] limit_state 'Lc = %s in'" % (i, x), v))
+    return out
+
+
+def _brace_lc_export_issues(pkg):
+    """The exported brace buckling lengths (calc_package['brace_effective_length'], steltic.brace_Lc/1) must be the
+    lengths the brace designs use: every Lc a buckling-brace member record states equals the longest exported
+    Lc of that member's braces, and each by_group entry equals the longest by_element Lc of its section.
+    A downstream reader (the nonlinear force-controlled brace check) takes its capacity from the export."""
+    blk = pkg.get("brace_effective_length") if isinstance(pkg, dict) else None
+    if not isinstance(blk, dict) or not isinstance(blk.get("by_element"), dict):
+        return []
+    out = []
+    by_el = {t: e for t, e in blk["by_element"].items() if isinstance(e, dict) and _num(e.get("Lc_in")) is not None}
+    by_grp = blk.get("by_group") if isinstance(blk.get("by_group"), dict) else {}
+    excluded = set(blk.get("excluded_member_ids") or [])
+    tol = lambda L: max(0.6, 0.005 * L)
+    sec_max, mid_max = {}, {}
+    for t, e in by_el.items():
+        L = _num(e["Lc_in"])
+        sec_max[e.get("section")] = max(sec_max.get(e.get("section"), 0.0), L)
+        if e.get("member_id"):
+            mid_max[e["member_id"]] = max(mid_max.get(e["member_id"], 0.0), L)
+    for lab, g in by_grp.items():
+        L = _num((g or {}).get("Lc_in")) if isinstance(g, dict) else None
+        if lab in sec_max and (L is None or abs(L - sec_max[lab]) > tol(sec_max[lab])):
+            out.append("[brace_effective_length] by_group %s Lc_in = %s differs from the longest by_element Lc of the "
+                       "section, %.1f in. -- the block is pipeline-written: rerun the demand pipeline, never edit it"
+                       % (lab, g.get("Lc_in") if isinstance(g, dict) else g, sec_max[lab]))
+    for m in (pkg.get("members") or []):
+        if not isinstance(m, dict):
+            continue
+        inp = m.get("inputs") or {}
+        if str(inp.get("kind", "")).lower() != "brace" or m.get("id") in excluded:
+            continue
+        target = mid_max.get(m.get("id"))
+        if target is None:
+            target = sec_max.get(inp.get("section"))
+        vals = _brace_lc_values(m)
+        if target is None:
+            if vals:
+                out.append("[member %s] buckling brace with no brace_effective_length entry -- rerun the demand "
+                           "pipeline so the exported brace buckling lengths cover it" % m.get("id", "?"))
+            continue
+        for where, v in vals:
+            if abs(v - target) > tol(target):
+                out.append("[member %s] brace buckling length Lc = %.4g in. (%s) differs from the exported "
+                           "brace_effective_length, %.1f in. (the longest of its braces, %s) -- the nonlinear brace "
+                           "capacity reads the export: declare the length with cfg['brace_length'] / "
+                           "cfg['brace_length_factor'] and rerun the demands, or design with %.1f in."
+                           % (m.get("id", "?"), v, where, target,
+                              (blk.get("source") or {}).get("rule", "static_model._brace_length"), target))
+    return out
+
+
 # ASCE 7-16 equation numbers that moved in ASCE 7-22 (Section 12.8 gained Eq. 12.8-2, the multi-period Sa form):
 # (formula regex, number a 7-16-style record cites, the ASCE 7-22 number, what it is)
 _EQ_722 = (
@@ -1363,6 +1446,7 @@ def check(name, root=None, pkg=None, verbose=True):
     issues += _omega0_discontinuity_issues(_dcfg, pkg, name)  # 12.3.3.4 with the narrowed Omega0 rule
     issues += _asce722_eq_issues(pkg)                       # ASCE 7-16 equation numbers cited
     issues += _brace_r_issues(pkg)                          # brace r above min(rx, ry)
+    issues += _brace_lc_export_issues(pkg)                  # brace Lc in the records = the exported brace Lc
     _same = _from_disk
     if not _same:
         try:

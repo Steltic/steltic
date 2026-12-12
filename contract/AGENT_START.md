@@ -623,6 +623,15 @@ each unique connection **type**, you design the joint:
   Check the supporting member too (column or girder web: shear yielding / rupture at the plate weld, local
   limits). Write the basis into the check text ("bolt group, e = a/2 = 1.5 in., C = ...") -- the consistency
   check flags a single plate whose bolt check shows no bolt-group eccentricity.
+  *Geometry export (RF-19, for Steltic Nonlinear's ASCE 7-22 16.4 gravity-connection rotation check):* in every
+  gravity-beam shear-connection record add `geometry` = {`type` (`single_plate`, ...), `n_bolts`, `bolt_pitch_in`,
+  `plate_depth_in`, `top_of_plate_below_beam_top_in` (or `d1_in`, bolt-group centre to beam top), `gap_in` (beam
+  end to support face), `composite_slab`, `default_used` [fields you did not design]}; narrow a record with
+  `element_tags` / `levels` / `supports` (`column_flange`, `column_web`, `column`, `girder`) when one section has
+  several details. Then run `python -m steel_engine.gravity_connections <job root>`: it writes
+  `calc_package['gravity_connection_geometry']` (schema `steltic.gravity_conn/1`, `by_element` end_i/end_j for
+  every beam end released in the model, `by_group` per section). Never edit the block; consistency checks that
+  it equals the helper output and that every released gravity-beam end is covered.
 - **R <= 3 braced frames ("not specifically detailed", AISC 341 does not apply):** design the brace connections
   for the brace forces of the governing analysis combinations (AISC 360 Ch. J / Ch. K); the R_yF_yA_g
   expected-strength forces of AISC 341 F1.6 / F2.6c do not apply (use them only as a stated, voluntary

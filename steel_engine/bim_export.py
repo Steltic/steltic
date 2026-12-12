@@ -266,7 +266,9 @@ def replay(job, output=None, timeout=None):
         temp = Path(temp)
         if not temp.resolve().is_relative_to(output.parent): raise ValueError("Replay scratch directory escapes output directory")
         env = {**os.environ, "PYTHONDONTWRITEBYTECODE":"1", "PYTHONUTF8":"1", "PYTHONIOENCODING":"utf-8", "STEEL_BUILDER_JOBS":str(temp)}
-        env["PYTHONPATH"] = os.pathsep.join((str(ENGINE), str(ENGINE.parent)))
+        # RF-25: the engine first, then the caller's own entries (e.g. a revision pin), never dropped
+        _caller = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p and p not in (str(ENGINE), str(ENGINE.parent))]
+        env["PYTHONPATH"] = os.pathsep.join([str(ENGINE), str(ENGINE.parent)] + _caller)
         try:
             proc = run_worker([sys.executable, str(Path(__file__).resolve()), "_worker", str(root), str(temp/"result.json")], temp, env, timeout)
         finally:

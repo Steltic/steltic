@@ -113,8 +113,16 @@ def _released(relz, end):
     return relz == "both" or relz == end
 
 
+def _is_base_record(c):
+    """Column-base records (RF-31, steltic.base_conn/1) carry their own geometry; they are not shear connections."""
+    g = c.get("geometry") if isinstance(c.get("geometry"), dict) else {}
+    return (str(g.get("type", "")) == "exposed_base_plate" or "column base" in str(c.get("type", "")).lower()
+            or str(c.get("id", "")).startswith("conn-base"))
+
+
 def records_with_geometry(pkg):
-    return [c for c in (pkg.get("connections") or []) if isinstance(c, dict) and isinstance(c.get("geometry"), dict)]
+    return [c for c in (pkg.get("connections") or []) if isinstance(c, dict) and isinstance(c.get("geometry"), dict)
+            and not _is_base_record(c)]
 
 
 def _admits(rec, beam, end, support):

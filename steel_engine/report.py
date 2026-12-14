@@ -3922,7 +3922,8 @@ _KNOWN_PKG_KEYS = {"members", "connections", "connection_demands", "capacity_des
                    "design_agent", "floor_vibration", "analysis_results", "activity", "rag", "agent"}
 _HARNESS_KEYS = {"corpus_defects", "gate_waivers", "pipeline_seed", "framework_screen", "demand_analysis", "note",
                  "brace_effective_length",   # brace Lc export for downstream readers; the member records print Lc
-                 "gravity_connection_geometry"}   # RF-19 shear-tab geometry export; the connection records print it
+                 "gravity_connection_geometry",   # RF-19 shear-tab geometry export; the connection records print it
+                 "base_connections"}   # RF-31 column-base design export; the connection records print it
 
 _COMPOSITE_SYN = {   # tolerant key synonyms seen across agent packages (candidates + gold)
     "pct":   ("partial_composite_ratio", "partial_composite_percent", "partial_composite_pct",

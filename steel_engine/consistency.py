@@ -1354,18 +1354,35 @@ def _gravity_conn_issues(pkg, cfg):
     """RF-19: calc_package['gravity_connection_geometry'] (steltic.gravity_conn/1) must equal the helper output built
     from the agent's connection records (connections[i].geometry) and the model, and cover every released
     gravity-beam end (steel_engine/gravity_connections.py). No block and no record geometry: nothing to check."""
-    if not isinstance(pkg, dict) or (pkg.get("gravity_connection_geometry") is None
-                                     and not any(isinstance(c, dict) and isinstance(c.get("geometry"), dict)
-                                                 for c in (pkg.get("connections") or []))):
-        return []
     try:
         import gravity_connections as _GC
     except ImportError:
         from steel_engine import gravity_connections as _GC
+    if not isinstance(pkg, dict) or (pkg.get("gravity_connection_geometry") is None
+                                     and not _GC.records_with_geometry(pkg)):
+        return []
     try:
         return _GC.issues(pkg, cfg)
     except Exception as ex:
         return ["[gravity_connection_geometry] could not be verified (%s)" % ex]
+
+
+def _base_conn_issues(pkg, cfg):
+    """RF-31: calc_package['base_connections'] (steltic.base_conn/1) must equal the helper output built from the
+    agent's column-base records (connections[i].geometry) and the model; fixed bases need a designed record, D/C <= 1.0
+    (steel_engine/base_connections.py). A seismic design with fixed bases declared and no base export is flagged."""
+    try:
+        import base_connections as _BC
+    except ImportError:
+        from steel_engine import base_connections as _BC
+    if not isinstance(pkg, dict):
+        return []
+    try:
+        if pkg.get("base_connections") is None and not _BC.records_with_geometry(pkg):
+            return _BC.missing_export_issue(pkg, cfg)
+        return _BC.issues(pkg, cfg)
+    except Exception as ex:
+        return ["[base_connections] could not be verified (%s)" % ex]
 
 
 # ASCE 7-16 equation numbers that moved in ASCE 7-22 (Section 12.8 gained Eq. 12.8-2, the multi-period Sa form):
@@ -1466,6 +1483,7 @@ def check(name, root=None, pkg=None, verbose=True):
     issues += _brace_r_issues(pkg)                          # brace r above min(rx, ry)
     issues += _brace_lc_export_issues(pkg)                  # brace Lc in the records = the exported brace Lc
     issues += _gravity_conn_issues(pkg, _dcfg)              # RF-19 gravity shear-connection geometry export
+    issues += _base_conn_issues(pkg, _dcfg)                 # RF-31 column-base connection design export
     _same = _from_disk
     if not _same:
         try:

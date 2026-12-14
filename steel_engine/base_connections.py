@@ -28,7 +28,7 @@ Stiffness: K_theta = MCE / 0.005 rad, AISC 342-22 commentary Eq. C-C5-1 (cited b
 reference axial load, unless the record supplies a tested or user-supplied value with its source (C5.2b standard:
 testing or analysis).
 
-Ownership (contract agreed 2026-12-14, jobs/ex8-nl-r1/admin/rf_logs/RF31_base_conn_contract.json):
+Ownership (reader contract agreed 2026-12-14 with the nonlinear-analysis repository):
   * the AGENT records the designed connection in each column-base record (type 'column base plate / anchorage'),
     calc_package connections[i]['geometry'] = {type: 'exposed_base_plate', section, column, plate, rods,
     plate_cantilevers, weld, concrete, anchorage?, required, K_theta_kipin_per_rad?, node_tags?, default_used[]};

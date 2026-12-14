@@ -648,6 +648,31 @@ each unique connection **type**, you design the joint:
 - **Column bases:** design every `conn-base-*` slot for the per-base reaction envelope the pipeline records
   (`demand_analysis.base_reactions`: P, net uplift, V, M with their combinations) -- never a hand-picked
   smaller uplift; minimum 4 anchor rods (OSHA), AISC 360 J8/J9 and ACI 318-19 Ch. 17.
+- **Fixed column bases (RF-31, schema `steltic.base_conn/1`):** where the model restrains a column base in
+  rotation about a column axis, the base is a moment connection to the foundation. Design it to the AISC 341-22
+  D2.6 required strengths (D2.6a axial; D2.6b shear including the (c) minimum; D2.6c flexure = the lesser of
+  1.1RyFyZ/alpha_s of the column and the overstrength moment, the latter ONLY where a ductile limit state of the
+  base -- plate yielding -- controls). Record the designed exposed base plate in the `conn-base-*` record as
+  `geometry = {type: "exposed_base_plate", section, column: {Fy_ksi, Ry, R_basis}, plate: {N_in, B_in, t_in, grade,
+  Fy_ksi, Fu_ksi, Ry, Rt, R_basis}, rods: {n_total, dia_in, grade, Fy_ksi, Fu_ksi, Ry, Rt, R_basis,
+  threads_excluded, layout: {strong: {n_tension, f_in}, weak: {...}}}, plate_cantilevers: {strong: {m_in, x_in,
+  b_t_in}, weak: {...}}, weld: {type: "fillet" | "cjp_flanges_fillet_web" | "cjp", w_in, FEXX_ksi}, concrete:
+  {fc_ksi, A2_over_A1, expected_factor?}, required: {Pu_cases_kip: [...], Mu_omega_kipin?: {strong, weak},
+  Vu_omega_kip?: {...}}, anchorage?: {tension_nominal_kip, tension_design_kip, shear_nominal_kip,
+  shear_design_kip, source}, K_theta_kipin_per_rad?: {strong: {value, basis, source}}, node_tags?}` -- N runs along
+  the column depth; f is the plate centre to the tension rod line; m / x / b_t are YOUR yield-line cantilevers
+  (compression side, rod line to the critical section, effective width): the engine supplies no defaults for them
+  or for Ry / Rt (AISC 342-22 A5.2a: lower-bound Fy, Fu; expected RyFy, RtFu). Then run
+  `python -m steel_engine.base_connections <job root>`: it writes `calc_package['base_connections']` (the BIM export
+  carries it into `design/bim_package.json` as `design_context.base_connections`) with, per base node, the fixity per column axis, the J8 bearing,
+  F11-1 plate, J3.7 / Table J3.2 rod, J3.8 combined tension-shear and J2.4 / Table J2.5 weld strengths
+  (stress-block equilibrium), lower-bound / expected / C5.4b.3 upper-bound M-P curves, the governing component, the
+  D2.6 design check and K_theta = MCE/0.005 (AISC 342-22 commentary Eq. C-C5-1, no design authority; a tested or
+  analysed value with its source overrides it). Every base action is FORCE-controlled for the nonlinear procedures
+  (the base is not a fuse; the column keeps its hinge). Concrete-governed anchorage (ACI 318 Ch. 17) is not in the
+  corpus: enter it only from a source you can cite, otherwise the block marks it "not evaluated" as an open item.
+  Never edit the block; consistency.check rebuilds it and flags differences, fixed bases without a record, missing
+  designer inputs and any D/C above 1.0. The footing / pedestal is outside the engine.
 
 ## Economy — design for the LIGHTEST sections/details that pass
 A safe design isn't the goal — an efficient one is. Deliver a sensibly proportioned passing design
